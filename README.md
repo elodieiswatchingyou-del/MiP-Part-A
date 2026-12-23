@@ -21,9 +21,10 @@ Compiled against Paper API 1.21.1. A NeoForge/Paper hybrid server is not automat
 1. Install the jar in the server's `plugins` directory.
 2. Start the server once.
 3. Look at the intended chiseled bookshelf and run `/miparchive setblock 1`, then repeat for stages 2-5. You may bind all five stages to the same physical bookshelf.
-4. Look at a physical button and run `/miparchive setrefresh`. This button manually advances the archive group.
-5. Run `/miparchive start` to reset the puzzle to group 1 and refill the bookshelf with six books.
-6. Use `/miparchive status` to inspect the current group, how many of its six entries have been opened, and whether the refresh button is bound.
+4. (Optional) Look at a physical button and run `/miparchive setbindsearcher`. Pressing it displays the archive-searcher role and instructions. This is only an introduction button: it does not reserve the role or restrict who can use the archive.
+5. Look at a separate physical button and run `/miparchive setrefresh`. This button manually advances the archive group.
+6. Run `/miparchive start` to reset the puzzle to group 1 and refill the bookshelf with six books.
+7. Use `/miparchive status` to inspect the current group, how many of its six entries have been opened, and whether the refresh and optional introduction buttons are bound.
 
 ## Archive flow
 
