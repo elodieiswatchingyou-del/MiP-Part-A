@@ -20,8 +20,7 @@ import java.util.*;
 
 public final class MiPPartA extends JavaPlugin implements Listener, CommandExecutor {
     private final Map<Integer, Location> shelves = new HashMap<>();
-    private final Set<UUID> readers = new HashSet<>();
-    private final Map<UUID, Integer> playerStage = new HashMap<>();
+    private Location refreshButton;
     private File progressFile;
     private YamlConfiguration progress;
 
@@ -87,34 +86,73 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         progressFile = new File(getDataFolder(), "progress.yml");
         progress = YamlConfiguration.loadConfiguration(progressFile);
         loadShelves();
+        loadRefreshButton();
         populateShelf(progress.getInt("stage",1));
         Objects.requireNonNull(getCommand("miparchive")).setExecutor(this);
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("MiP-Part-A enabled. Configure five bookshelf locations with /miparchive setblock.");
     }
 
+    private Location parseLocation(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String[] p = raw.split(",");
+        if (p.length != 4) return null;
+        try {
+            World w = Bukkit.getWorld(p[0]);
+            if (w == null) return null;
+            return new Location(w, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+        } catch (NumberFormatException ex) {
+            getLogger().warning("Invalid saved block location: " + raw);
+            return null;
+        }
+    }
+
     private void loadShelves() {
         for (int i=1;i<=5;i++) {
-            String raw = getConfig().getString("shelves."+i);
-            if (raw == null) continue;
-            String[] p = raw.split(",");
-            if (p.length != 4) continue;
-            World w = Bukkit.getWorld(p[0]);
-            if (w != null) shelves.put(i, new Location(w, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3])));
+            Location loc = parseLocation(getConfig().getString("shelves."+i));
+            if (loc != null) shelves.put(i, loc);
         }
+    }
+
+    private void loadRefreshButton() {
+        refreshButton = parseLocation(getConfig().getString("refresh-button"));
+    }
+
+    private void saveReadSlots(int stage, Collection<Integer> slots) {
+        progress.set("read." + stage, new ArrayList<>(slots));
+        saveProgress();
+    }
+
+    private Set<Integer> getReadSlots(int stage) {
+        return new HashSet<>(progress.getIntegerList("read." + stage));
+    }
+
+    private void resetReadProgress() {
+        for (int i = 1; i <= 5; i++) progress.set("read." + i, new ArrayList<Integer>());
     }
 
     @EventHandler public void onShelfClick(PlayerInteractEvent e) {
         if(e.getAction()!=Action.RIGHT_CLICK_BLOCK || e.getClickedBlock()==null) return;
+
+        Block clickedBlock = e.getClickedBlock();
+        Location clicked = clickedBlock.getLocation();
+
+        // The refresh button is a separate physical button bound by /miparchive setrefresh.
+        if (refreshButton != null && refreshButton.equals(clicked)
+                && clickedBlock.getType().name().endsWith("_BUTTON")) {
+            e.setCancelled(true);
+            refreshToNextStage(e.getPlayer());
+            return;
+        }
+
         int current=progress.getInt("stage",1);
         if(current<1 || current>5) return;
-        Location clicked=e.getClickedBlock().getLocation();
         Location loc=shelves.get(current);
-        if(loc==null || !loc.getWorld().equals(clicked.getWorld()) || !loc.getBlock().getLocation().equals(clicked)) return;
-        if(!(e.getClickedBlock().getState() instanceof ChiseledBookshelf shelf)) return;
+        if(loc==null || !loc.equals(clicked)) return;
+        if(!(clickedBlock.getState() instanceof ChiseledBookshelf shelf)) return;
         e.setCancelled(true);
-        if(e.getClickedPosition()==null) return;
-        int slot=shelf.getSlot(e.getClickedPosition());
+        if(e.getInteractionPoint()==null) return;
+        int slot=shelf.getSlot(e.getInteractionPoint().toVector().subtract(clicked.toVector()));
         if(slot<0 || slot>5) return;
         openArchive(e.getPlayer(),current,slot);
     }
@@ -122,16 +160,24 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
     private void populateShelf(int stage) {
         if(stage<1 || stage>5) return;
         Location loc=shelves.get(stage);
-        if(loc==null || !(loc.getBlock().getState() instanceof ChiseledBookshelf shelf)) return;
+        if(loc==null || !(loc.getBlock().getState() instanceof ChiseledBookshelf shelf)) {
+            getLogger().warning("第 " + stage + " 组书架未绑定或方块不可用。");
+            return;
+        }
+
+        // Fill all six visible bookshelf slots at the beginning of each group.
         for(int slot=0;slot<6;slot++) {
             ItemStack item=new ItemStack(Material.BOOK);
             ItemMeta meta=item.getItemMeta();
-            meta.setDisplayName(ChatColor.WHITE+TITLES[stage-1][slot]);
-            meta.setLore(Collections.singletonList(ChatColor.GRAY+"档案编号："+IDS[stage-1][slot]));
-            item.setItemMeta(meta);
+            if (meta != null) {
+                meta.setDisplayName(ChatColor.WHITE+TITLES[stage-1][slot]);
+                meta.setLore(Collections.singletonList(ChatColor.GRAY+"档案编号："+IDS[stage-1][slot]));
+                item.setItemMeta(meta);
+            }
             shelf.getInventory().setItem(slot,item);
         }
         shelf.update(true,false);
+        loc.getWorld().getBlockAt(loc).getState().update(true,false);
     }
 
     private void openArchive(Player p,int stage,int slot) {
@@ -140,18 +186,42 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         BookMeta meta=(BookMeta)book.getItemMeta();
         meta.setTitle(TITLES[idx][slot]);
         meta.setAuthor("利维坦档案管理部");
-        meta.addPage("档案编号："+IDS[idx][slot]+"\n\n"+BODIES[idx][slot]);
+        meta.addPage("档案编号："+IDS[idx][slot]+"\\n\\n"+BODIES[idx][slot]);
         book.setItemMeta(meta);
         p.openBook(book);
-        readers.add(p.getUniqueId());
-        if (slot==0) {
-            progress.set("stage",stage+1);
-            saveProgress();
-            if(stage<5) populateShelf(stage+1);
-            Bukkit.getScheduler().runTaskLater(this,()->{
-                if (stage<5) p.sendMessage(ChatColor.GREEN+"[档案系统] 本组资料已归档，书架内容已更新。");
-                else p.sendMessage(ChatColor.GREEN+"[档案系统] 全部档案检索完成。");
-            },2L);
+
+        Set<Integer> read = getReadSlots(stage);
+        if (read.add(slot)) {
+            saveReadSlots(stage, read);
+            p.sendMessage(ChatColor.GRAY+"[档案系统] 已记录查阅档案 " + (read.size()) + "/6。");
+        }
+        if (read.size() == 6) {
+            p.sendMessage(ChatColor.GREEN+"[档案系统] 本组六份档案均已查阅。按下指定刷新按钮以调取下一组资料。");
+        }
+    }
+
+    private void refreshToNextStage(Player p) {
+        int stage = progress.getInt("stage", 1);
+        if (stage < 1 || stage > 5) {
+            p.sendMessage(ChatColor.GREEN+"[档案系统] 全部档案检索完成。");
+            return;
+        }
+
+        Set<Integer> read = getReadSlots(stage);
+        if (read.size() < 6) {
+            p.sendMessage(ChatColor.RED+"[档案系统] 尚有 " + (6-read.size()) + " 份档案未查阅，暂不能刷新。");
+            return;
+        }
+
+        int nextStage = stage + 1;
+        progress.set("stage", nextStage);
+        saveProgress();
+
+        if (nextStage <= 5) {
+            populateShelf(nextStage);
+            p.sendMessage(ChatColor.GREEN+"[档案系统] 已调取第 " + nextStage + " 组资料。书架内容已更新。");
+        } else {
+            p.sendMessage(ChatColor.GREEN+"[档案系统] 五组档案均已完成检索。");
         }
     }
 
@@ -175,10 +245,41 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
                 if(progress.getInt("stage",1)==stage) populateShelf(stage);
                 s.sendMessage(ChatColor.GREEN+"已绑定第 "+stage+" 组雕纹书架坐标："+l);
             }
-            case "start" -> { progress.set("stage",1); saveProgress(); populateShelf(1); s.sendMessage("档案检索进度已重置为第一组。"); }
-            case "reset" -> { progress.set("stage",1); saveProgress(); populateShelf(1); s.sendMessage("档案进度已重置。"); }
-            case "status" -> s.sendMessage("当前档案阶段："+progress.getInt("stage",1)+"/5；已绑定书架："+shelves.size());
-            case "reload" -> { reloadConfig(); shelves.clear(); loadShelves(); populateShelf(progress.getInt("stage",1)); s.sendMessage("配置已重载。"); }
+            case "setrefresh" -> {
+                if (!(s instanceof Player p)) { s.sendMessage("该命令只能由玩家执行。"); return true; }
+                Block target = p.getTargetBlockExact(6);
+                if (target == null || !target.getType().name().endsWith("_BUTTON")) {
+                    p.sendMessage(ChatColor.RED+"请看向一个实体按钮，再执行 /miparchive setrefresh。");
+                    return true;
+                }
+                refreshButton = target.getLocation();
+                getConfig().set("refresh-button", refreshButton.getWorld().getName()+","+refreshButton.getBlockX()+","+refreshButton.getBlockY()+","+refreshButton.getBlockZ());
+                saveConfig();
+                p.sendMessage(ChatColor.GREEN+"已绑定档案刷新按钮。每组六份档案全部查阅后，按下此按钮即可刷新。");
+            }
+            case "start" -> {
+                progress.set("stage",1);
+                resetReadProgress();
+                saveProgress();
+                populateShelf(1);
+                s.sendMessage("档案检索已重置为第一组；六份档案已重新填入书架。");
+            }
+            case "reset" -> {
+                progress.set("stage",1);
+                resetReadProgress();
+                saveProgress();
+                populateShelf(1);
+                s.sendMessage("档案进度已重置为第一组。");
+            }
+            case "status" -> {
+                int stage = progress.getInt("stage",1);
+                if (stage > 5) {
+                    s.sendMessage("档案检索已全部完成；已绑定书架："+shelves.size()+"；刷新按钮："+(refreshButton==null?"未绑定":"已绑定"));
+                } else {
+                    s.sendMessage("当前档案阶段："+stage+"/5；已查阅："+getReadSlots(stage).size()+"/6；已绑定书架："+shelves.size()+"；刷新按钮："+(refreshButton==null?"未绑定":"已绑定"));
+                }
+            }
+            case "reload" -> { reloadConfig(); shelves.clear(); loadShelves(); loadRefreshButton(); populateShelf(progress.getInt("stage",1)); s.sendMessage("配置已重载。"); }
             default -> { return false; }
         }
         return true;
