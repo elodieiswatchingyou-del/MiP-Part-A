@@ -1,4 +1,5 @@
 # Archive bookshelf bindings.
-# Stand near a chiseled bookshelf, look directly at it, then run:
-# /miparchive setblock <stage 1-5>
+# Look at each chiseled bookshelf and run /miparchive setblock <stage 1-5>.
+# Bind a physical button for manual group refresh with /miparchive setrefresh.
 shelves: {}
+refresh-button: ""
