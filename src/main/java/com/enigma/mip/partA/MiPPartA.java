@@ -164,10 +164,16 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
                 if (!(s instanceof Player p) || a.length!=2) { s.sendMessage("用法：/miparchive setblock <阶段1-5>（站在对应雕纹书架旁执行）"); return true; }
                 int stage=Integer.parseInt(a[1]);
                 if(stage<1||stage>5) { s.sendMessage("阶段必须为 1-5。"); return true; }
-                Location l=p.getLocation().getBlock().getLocation();
+                Block target=p.getTargetBlockExact(6);
+                if(target==null || target.getType()!=Material.CHISELED_BOOKSHELF) {
+                    s.sendMessage(ChatColor.RED+"请先看向一个雕纹书架，再执行命令。");
+                    return true;
+                }
+                Location l=target.getLocation();
                 getConfig().set("shelves."+stage,l.getWorld().getName()+","+l.getBlockX()+","+l.getBlockY()+","+l.getBlockZ());
                 saveConfig(); shelves.put(stage,l);
-                s.sendMessage(ChatColor.GREEN+"已绑定第 "+stage+" 组书架坐标："+l);
+                if(progress.getInt("stage",1)==stage) populateShelf(stage);
+                s.sendMessage(ChatColor.GREEN+"已绑定第 "+stage+" 组雕纹书架坐标："+l);
             }
             case "start" -> { progress.set("stage",1); saveProgress(); s.sendMessage("档案检索进度已重置为第一组。"); }
             case "reset" -> { progress.set("stage",1); saveProgress(); s.sendMessage("档案进度已重置。"); }
