@@ -140,7 +140,6 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         // The refresh button is a separate physical button bound by /miparchive setrefresh.
         if (refreshButton != null && refreshButton.equals(clicked)
                 && clickedBlock.getType().name().endsWith("_BUTTON")) {
-            e.setCancelled(true);
             refreshToNextStage(e.getPlayer());
             return;
         }
