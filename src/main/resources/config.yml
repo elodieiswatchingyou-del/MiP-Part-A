@@ -3,3 +3,5 @@
 # Bind a physical button for manual group refresh with /miparchive setrefresh.
 shelves: {}
 refresh-button: ""
+
+bind-button: ""
