@@ -1,0 +1,4 @@
+# Archive bookshelf bindings.
+# Stand near a chiseled bookshelf, look directly at it, then run:
+# /miparchive setblock <stage 1-5>
+shelves: {}
