@@ -2,6 +2,7 @@ package com.enigma.mip.partA;
 
 import org.bukkit.*;
 import org.bukkit.block.Block;
+import org.bukkit.block.ChiseledBookshelf;
 import org.bukkit.command.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -9,6 +10,7 @@ import org.bukkit.event.*;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -85,6 +87,7 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         progressFile = new File(getDataFolder(), "progress.yml");
         progress = YamlConfiguration.loadConfiguration(progressFile);
         loadShelves();
+        populateShelf(progress.getInt("stage",1));
         Objects.requireNonNull(getCommand("miparchive")).setExecutor(this);
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("MiP-Part-A enabled. Configure five bookshelf locations with /miparchive setblock.");
@@ -102,23 +105,33 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
     }
 
     @EventHandler public void onShelfClick(PlayerInteractEvent e) {
-        if (e.getAction()!=Action.RIGHT_CLICK_BLOCK || e.getClickedBlock()==null) return;
-        Player p=e.getPlayer();
+        if(e.getAction()!=Action.RIGHT_CLICK_BLOCK || e.getClickedBlock()==null) return;
+        int current=progress.getInt("stage",1);
+        if(current<1 || current>5) return;
         Location clicked=e.getClickedBlock().getLocation();
-        for (int stage=1;stage<=5;stage++) {
-            Location loc=shelves.get(stage);
-            if (loc==null || !loc.getWorld().equals(clicked.getWorld()) || !loc.getBlock().getLocation().equals(clicked)) continue;
-            e.setCancelled(true);
-            int current=progress.getInt("stage",1);
-            if (stage!=current) {
-                p.sendMessage(ChatColor.RED+"[档案系统] 当前档案组不可访问。");
-                return;
-            }
-            int slot = 0;
-            if (e.getClickedPosition()!=null) slot = Math.min(5, Math.max(0, (int)(e.getClickedPosition().getX()*3)));
-            openArchive(p, stage, slot);
-            return;
+        Location loc=shelves.get(current);
+        if(loc==null || !loc.getWorld().equals(clicked.getWorld()) || !loc.getBlock().getLocation().equals(clicked)) return;
+        if(!(e.getClickedBlock().getState() instanceof ChiseledBookshelf shelf)) return;
+        e.setCancelled(true);
+        if(e.getClickedPosition()==null) return;
+        int slot=shelf.getSlot(e.getClickedPosition());
+        if(slot<0 || slot>5) return;
+        openArchive(e.getPlayer(),current,slot);
+    }
+
+    private void populateShelf(int stage) {
+        if(stage<1 || stage>5) return;
+        Location loc=shelves.get(stage);
+        if(loc==null || !(loc.getBlock().getState() instanceof ChiseledBookshelf shelf)) return;
+        for(int slot=0;slot<6;slot++) {
+            ItemStack item=new ItemStack(Material.BOOK);
+            ItemMeta meta=item.getItemMeta();
+            meta.setDisplayName(ChatColor.WHITE+TITLES[stage-1][slot]);
+            meta.setLore(Collections.singletonList(ChatColor.GRAY+"档案编号："+IDS[stage-1][slot]));
+            item.setItemMeta(meta);
+            shelf.getInventory().setItem(slot,item);
         }
+        shelf.update(true,false);
     }
 
     private void openArchive(Player p,int stage,int slot) {
@@ -134,6 +147,7 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         if (slot==0) {
             progress.set("stage",stage+1);
             saveProgress();
+            if(stage<5) populateShelf(stage+1);
             Bukkit.getScheduler().runTaskLater(this,()->{
                 if (stage<5) p.sendMessage(ChatColor.GREEN+"[档案系统] 本组资料已归档，书架内容已更新。");
                 else p.sendMessage(ChatColor.GREEN+"[档案系统] 全部档案检索完成。");
