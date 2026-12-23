@@ -175,10 +175,10 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
                 if(progress.getInt("stage",1)==stage) populateShelf(stage);
                 s.sendMessage(ChatColor.GREEN+"已绑定第 "+stage+" 组雕纹书架坐标："+l);
             }
-            case "start" -> { progress.set("stage",1); saveProgress(); s.sendMessage("档案检索进度已重置为第一组。"); }
-            case "reset" -> { progress.set("stage",1); saveProgress(); s.sendMessage("档案进度已重置。"); }
+            case "start" -> { progress.set("stage",1); saveProgress(); populateShelf(1); s.sendMessage("档案检索进度已重置为第一组。"); }
+            case "reset" -> { progress.set("stage",1); saveProgress(); populateShelf(1); s.sendMessage("档案进度已重置。"); }
             case "status" -> s.sendMessage("当前档案阶段："+progress.getInt("stage",1)+"/5；已绑定书架："+shelves.size());
-            case "reload" -> { reloadConfig(); shelves.clear(); loadShelves(); s.sendMessage("配置已重载。"); }
+            case "reload" -> { reloadConfig(); shelves.clear(); loadShelves(); populateShelf(progress.getInt("stage",1)); s.sendMessage("配置已重载。"); }
             default -> { return false; }
         }
         return true;
