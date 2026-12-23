@@ -7,7 +7,7 @@ description: MIP archive-room puzzle for the A station.
 commands:
   miparchive:
     description: Configure and inspect the MIP archive puzzle.
-    usage: /miparchive <setblock|setrefresh|start|reset|status|reload>
+    usage: /miparchive <setblock|setrefresh|setbindsearcher|start|reset|status|reload>
     permission: miparchive.admin
 permissions:
   miparchive.admin:
