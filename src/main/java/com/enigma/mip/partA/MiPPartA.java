@@ -21,6 +21,7 @@ import java.util.*;
 public final class MiPPartA extends JavaPlugin implements Listener, CommandExecutor {
     private final Map<Integer, Location> shelves = new HashMap<>();
     private Location refreshButton;
+    private Location bindButton;
     private File progressFile;
     private YamlConfiguration progress;
 
@@ -87,6 +88,7 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         progress = YamlConfiguration.loadConfiguration(progressFile);
         loadShelves();
         loadRefreshButton();
+        loadBindButton();
         populateShelf(progress.getInt("stage",1));
         Objects.requireNonNull(getCommand("miparchive")).setExecutor(this);
         getServer().getPluginManager().registerEvents(this, this);
@@ -118,6 +120,10 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         refreshButton = parseLocation(getConfig().getString("refresh-button"));
     }
 
+    private void loadBindButton() {
+        bindButton = parseLocation(getConfig().getString("bind-button"));
+    }
+
     private void saveReadSlots(int stage, Collection<Integer> slots) {
         progress.set("read." + stage, new ArrayList<>(slots));
         saveProgress();
@@ -136,6 +142,13 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
 
         Block clickedBlock = e.getClickedBlock();
         Location clicked = clickedBlock.getLocation();
+
+        // Optional archive-searcher introduction button. It never assigns an exclusive role or gates access.
+        if (bindButton != null && bindButton.equals(clicked) && clickedBlock.getType().name().endsWith("_BUTTON")) {
+            e.setCancelled(true);
+            sendSearcherIntro(e.getPlayer());
+            return;
+        }
 
         // The refresh button is a separate physical button bound by /miparchive setrefresh.
         if (refreshButton != null && refreshButton.equals(clicked)
@@ -199,6 +212,13 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         }
     }
 
+    private void sendSearcherIntro(Player p) {
+        p.sendMessage(ChatColor.GOLD + ChatColor.BOLD.toString() + "档案查询者");
+        p.sendMessage(ChatColor.GREEN + "身份绑定成功，你已登记为档案查询者。");
+        p.sendMessage("你的职责是查阅研究档案，从中寻找系统操作所需的信息，并将正确的操作顺序告知操作员。");
+        p.sendMessage("右键点击前方的雕纹书架，开始查阅档案。在看完一组档案并找到可用的信息后，点击右下按钮切换下一组。");
+    }
+
     private void refreshToNextStage(Player p) {
         int stage = progress.getInt("stage", 1);
         if (stage < 1 || stage > 5) {
@@ -244,6 +264,18 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
                 if(progress.getInt("stage",1)==stage) populateShelf(stage);
                 s.sendMessage(ChatColor.GREEN+"已绑定第 "+stage+" 组雕纹书架坐标："+l);
             }
+            case "setbindsearcher" -> {
+                if (!(s instanceof Player p)) { s.sendMessage("该命令只能由玩家执行。"); return true; }
+                Block target = p.getTargetBlockExact(6);
+                if (target == null || !target.getType().name().endsWith("_BUTTON")) {
+                    p.sendMessage(ChatColor.RED+"请看向一个实体按钮，再执行 /miparchive setbindsearcher。");
+                    return true;
+                }
+                bindButton = target.getLocation();
+                getConfig().set("bind-button", bindButton.getWorld().getName()+","+bindButton.getBlockX()+","+bindButton.getBlockY()+","+bindButton.getBlockZ());
+                saveConfig();
+                p.sendMessage(ChatColor.GREEN+"已绑定档案查询者身份介绍按钮。此按钮为可选提示，不会限制任何玩家查阅档案。");
+            }
             case "setrefresh" -> {
                 if (!(s instanceof Player p)) { s.sendMessage("该命令只能由玩家执行。"); return true; }
                 Block target = p.getTargetBlockExact(6);
@@ -278,7 +310,7 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
                     s.sendMessage("当前档案阶段："+stage+"/5；已查阅："+getReadSlots(stage).size()+"/6；已绑定书架："+shelves.size()+"；刷新按钮："+(refreshButton==null?"未绑定":"已绑定"));
                 }
             }
-            case "reload" -> { reloadConfig(); shelves.clear(); loadShelves(); loadRefreshButton(); populateShelf(progress.getInt("stage",1)); s.sendMessage("配置已重载。"); }
+            case "reload" -> { reloadConfig(); shelves.clear(); loadShelves(); loadRefreshButton(); loadBindButton(); populateShelf(progress.getInt("stage",1)); s.sendMessage("配置已重载。"); }
             default -> { return false; }
         }
         return true;
