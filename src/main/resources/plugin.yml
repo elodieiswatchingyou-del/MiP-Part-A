@@ -1,0 +1,14 @@
+name: MiPPartA
+version: '${version}'
+main: com.enigma.mip.partA.MiPPartA
+api-version: '1.21'
+author: Enigma
+description: MIP archive-room puzzle for the A station.
+commands:
+  miparchive:
+    description: Configure and inspect the MIP archive puzzle.
+    usage: /miparchive <setblock|start|reset|status|reload>
+    permission: miparchive.admin
+permissions:
+  miparchive.admin:
+    default: op
