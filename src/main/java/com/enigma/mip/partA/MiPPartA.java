@@ -185,7 +185,7 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
         BookMeta meta=(BookMeta)book.getItemMeta();
         meta.setTitle(TITLES[idx][slot]);
         meta.setAuthor("利维坦档案管理部");
-        meta.addPage("档案编号："+IDS[idx][slot]+"\\n\\n"+BODIES[idx][slot]);
+        meta.addPage("档案编号："+IDS[idx][slot]+"\n\n"+BODIES[idx][slot]);
         book.setItemMeta(meta);
         p.openBook(book);
 
