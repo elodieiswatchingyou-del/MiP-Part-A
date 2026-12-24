@@ -20,6 +20,8 @@ import java.util.*;
 
 public final class MiPPartA extends JavaPlugin implements Listener, CommandExecutor {
     private final Map<Integer, Location> shelves = new HashMap<>();
+    // Maps each visible bookshelf slot to the underlying archive index for the current stage.
+    private final Map<Integer, int[]> stageSlotMappings = new HashMap<>();
     private Location refreshButton;
     private Location bindButton;
     private File progressFile;
@@ -177,33 +179,42 @@ public final class MiPPartA extends JavaPlugin implements Listener, CommandExecu
             return;
         }
 
-        // Fill all six visible bookshelf slots at the beginning of each group.
-        for(int slot=0;slot<6;slot++) {
-            ItemStack item=new ItemStack(Material.BOOK);
-            ItemMeta meta=item.getItemMeta();
+        // Randomize all six archive documents across the six visible bookshelf slots.
+        List<Integer> archiveOrder = new ArrayList<>();
+        for (int i = 0; i < 6; i++) archiveOrder.add(i);
+        Collections.shuffle(archiveOrder);
+        int[] slotToArchive = new int[6];
+        for (int slot = 0; slot < 6; slot++) {
+            int archiveIndex = archiveOrder.get(slot);
+            slotToArchive[slot] = archiveIndex;
+            ItemStack item = new ItemStack(Material.BOOK);
+            ItemMeta meta = item.getItemMeta();
             if (meta != null) {
-                meta.setDisplayName(ChatColor.WHITE+TITLES[stage-1][slot]);
-                meta.setLore(Collections.singletonList(ChatColor.GRAY+"档案编号："+IDS[stage-1][slot]));
+                meta.setDisplayName(ChatColor.WHITE + TITLES[stage - 1][archiveIndex]);
+                meta.setLore(Collections.singletonList(ChatColor.GRAY + "档案编号：" + IDS[stage - 1][archiveIndex]));
                 item.setItemMeta(meta);
             }
-            shelf.getInventory().setItem(slot,item);
+            shelf.getInventory().setItem(slot, item);
         }
+        stageSlotMappings.put(stage, slotToArchive);
         shelf.update(true,false);
         loc.getWorld().getBlockAt(loc).getState().update(true,false);
     }
 
     private void openArchive(Player p,int stage,int slot) {
-        int idx=stage-1;
+        int idx = stage - 1;
+        int[] slotToArchive = stageSlotMappings.get(stage);
+        int archiveIndex = (slotToArchive != null && slot < slotToArchive.length) ? slotToArchive[slot] : slot;
         ItemStack book=new ItemStack(Material.WRITTEN_BOOK);
         BookMeta meta=(BookMeta)book.getItemMeta();
-        meta.setTitle(TITLES[idx][slot]);
+        meta.setTitle(TITLES[idx][archiveIndex]);
         meta.setAuthor("利维坦档案管理部");
         meta.addPage("档案编号："+IDS[idx][slot]+"\n\n"+BODIES[idx][slot]);
         book.setItemMeta(meta);
         p.openBook(book);
 
         Set<Integer> read = getReadSlots(stage);
-        if (read.add(slot)) {
+        if (read.add(archiveIndex)) {
             saveReadSlots(stage, read);
             p.sendMessage(ChatColor.GRAY+"[档案系统] 已记录查阅档案 " + (read.size()) + "/6。");
         }
